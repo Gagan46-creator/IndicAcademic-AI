@@ -11,13 +11,26 @@ from pydantic import BaseModel, EmailStr, Field
 from sqlalchemy import create_engine, Column, Integer, String, DateTime, ForeignKey, Text
 from sqlalchemy.orm import sessionmaker, declarative_base, Session
 
-SECRET = os.getenv("SECRET_KEY", "dev-secret-change-me")
+# ---------- Configuration (environment variables) ----------
+SECRET = os.getenv("SECRET_KEY")
+if not SECRET:
+    raise RuntimeError("Set the SECRET_KEY environment variable before starting")
+
+DATABASE_URL = os.getenv("DATABASE_URL", "sqlite:///./app.db")
+if DATABASE_URL.startswith("postgres://"):
+    DATABASE_URL = DATABASE_URL.replace("postgres://", "postgresql://", 1)
+
+FRONTEND_URL = os.getenv("FRONTEND_URL", "http://localhost:3000").rstrip("/")
 
 def now():
     return datetime.datetime.now(datetime.timezone.utc)
 
 # ---------- Database ----------
-engine = create_engine("sqlite:///./app.db", connect_args={"check_same_thread": False})
+engine = create_engine(
+    DATABASE_URL,
+    connect_args={"check_same_thread": False} if DATABASE_URL.startswith("sqlite") else {},
+    pool_pre_ping=True,
+)
 SessionLocal = sessionmaker(bind=engine)
 Base = declarative_base()
 
@@ -73,6 +86,10 @@ class AskIn(BaseModel):
     question: str = Field(min_length=3)
     marks: int
 
+class DocumentUpdate(BaseModel):
+    subject: str = Field(min_length=2)
+    module: str = Field(min_length=1)
+
 # ---------- Auth helpers ----------
 def make_token(user_id: int) -> str:
     exp = now() + datetime.timedelta(hours=12)
@@ -95,10 +112,14 @@ def current_user(cred: HTTPAuthorizationCredentials = Depends(bearer),
 app = FastAPI(title="IndicAcademic AI API")
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["http://localhost:3000"],
+    allow_origins=[FRONTEND_URL, "http://localhost:3000"],
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+@app.get("/health")
+def health():
+    return {"status": "ok"}
 
 # ---------- Auth endpoints ----------
 @app.post("/auth/signup", status_code=201)
@@ -123,6 +144,13 @@ def me(user: User = Depends(current_user)):
     return {"id": user.id, "name": user.name, "email": user.email}
 
 # ---------- Documents (CRUD) ----------
+def find_doc(db: Session, doc_id: int, user: User) -> Document:
+    doc = db.query(Document).filter(Document.id == doc_id,
+                                    Document.user_id == user.id).first()
+    if not doc:
+        raise HTTPException(status_code=404, detail="Document not found")
+    return doc
+
 @app.post("/documents", status_code=201)
 async def upload_document(
     file: UploadFile = File(...),
@@ -141,6 +169,7 @@ async def upload_document(
         text = "\n".join(page.get_text() for page in pdf)
     except Exception:
         raise HTTPException(status_code=400, detail="Could not read this PDF")
+    text = text.replace("\x00", "")
     if not text.strip():
         raise HTTPException(status_code=400, detail="No text found (scanned PDFs need OCR)")
     doc = Document(user_id=user.id, filename=file.filename,
@@ -156,13 +185,28 @@ def list_documents(user: User = Depends(current_user), db: Session = Depends(get
     return [{"id": d.id, "filename": d.filename, "subject": d.subject,
              "module": d.module, "uploaded_at": d.uploaded_at} for d in docs]
 
+@app.get("/documents/{doc_id}")
+def get_document(doc_id: int, user: User = Depends(current_user),
+                 db: Session = Depends(get_db)):
+    doc = find_doc(db, doc_id, user)
+    return {"id": doc.id, "filename": doc.filename, "subject": doc.subject,
+            "module": doc.module, "uploaded_at": doc.uploaded_at,
+            "preview": doc.content[:500]}
+
+@app.put("/documents/{doc_id}")
+def update_document(doc_id: int, data: DocumentUpdate,
+                    user: User = Depends(current_user),
+                    db: Session = Depends(get_db)):
+    doc = find_doc(db, doc_id, user)
+    doc.subject = data.subject
+    doc.module = data.module
+    db.commit()
+    return {"id": doc.id, "subject": doc.subject, "module": doc.module}
+
 @app.delete("/documents/{doc_id}")
 def delete_document(doc_id: int, user: User = Depends(current_user),
                     db: Session = Depends(get_db)):
-    doc = db.query(Document).filter(Document.id == doc_id,
-                                    Document.user_id == user.id).first()
-    if not doc:
-        raise HTTPException(status_code=404, detail="Document not found")
+    doc = find_doc(db, doc_id, user)
     db.query(ChatHistory).filter(ChatHistory.document_id == doc_id).delete()
     db.delete(doc)
     db.commit()
@@ -180,10 +224,7 @@ def split_sentences(text: str) -> list:
 def ask(data: AskIn, user: User = Depends(current_user), db: Session = Depends(get_db)):
     if data.marks not in (2, 5, 10):
         raise HTTPException(status_code=400, detail="Marks must be 2, 5 or 10")
-    doc = db.query(Document).filter(Document.id == data.document_id,
-                                    Document.user_id == user.id).first()
-    if not doc:
-        raise HTTPException(status_code=404, detail="Document not found")
+    doc = find_doc(db, data.document_id, user)
 
     q_words = tokens(data.question)
     sentences = split_sentences(doc.content)

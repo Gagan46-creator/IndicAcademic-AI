@@ -6,3 +6,4 @@ pyjwt==2.15.1
 pydantic[email]==2.14.3
 pymupdf==2.1
 python-multipart==0.0.33
+psycopg2-binary==2.9.10
