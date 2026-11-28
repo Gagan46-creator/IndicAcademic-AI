@@ -3,6 +3,8 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { api } from "@/lib/api";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 
 export default function SignInPage() {
   const router = useRouter();
@@ -30,54 +32,31 @@ export default function SignInPage() {
   }
 
   return (
-    <main className="flex min-h-screen items-center justify-center bg-slate-950 px-6 text-white">
-      <form
-        onSubmit={handleSubmit}
-        className="w-full max-w-md rounded-2xl border border-slate-800 bg-slate-900 p-8"
-      >
-        <h1 className="text-2xl font-bold">
-          Welcome back to IndicAcademic <span className="text-blue-400">AI</span>
-        </h1>
-        <p className="mt-2 text-sm text-slate-400">Sign in to continue studying.</p>
-
-        {error && (
-          <p className="mt-4 rounded-lg bg-red-500/10 px-4 py-2 text-sm text-red-300">
-            {error}
-          </p>
-        )}
-
-        <label className="mt-6 block text-sm text-slate-300">Email</label>
-        <input
-          type="email"
-          required
-          value={email}
-          onChange={(e) => setEmail(e.target.value)}
-          className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-950 px-4 py-2 outline-none focus:border-blue-500"
-        />
-
-        <label className="mt-4 block text-sm text-slate-300">Password</label>
-        <input
-          type="password"
-          required
-          value={password}
-          onChange={(e) => setPassword(e.target.value)}
-          className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-950 px-4 py-2 outline-none focus:border-blue-500"
-        />
-
-        <button
-          disabled={loading}
-          className="mt-6 w-full rounded-lg bg-blue-600 py-2 font-semibold hover:bg-blue-700 disabled:opacity-50"
-        >
-          {loading ? "Signing in..." : "Sign in"}
-        </button>
-
-        <p className="mt-4 text-center text-sm text-slate-400">
-          No account?{" "}
-          <Link href="/sign-up" className="text-blue-400 hover:underline">
-            Sign up
-          </Link>
-        </p>
-      </form>
+    <main className="grid min-h-screen bg-black text-white lg:grid-cols-[1fr_520px]">
+      <section className="hidden flex-col justify-between border-r border-white/10 p-10 lg:flex">
+        <Link href="/" className="text-sm font-semibold">IndicAcademic<span className="text-blue-500">.ai</span></Link>
+        <div className="max-w-md">
+          <p className="text-xs font-medium uppercase tracking-[0.2em] text-blue-500">Your study workspace</p>
+          <h1 className="mt-4 text-5xl font-semibold tracking-tight">Learn from the material you trust.</h1>
+          <p className="mt-5 text-base leading-7 text-white/55">Keep your sources, questions, quizzes, and flashcards in one focused space.</p>
+        </div>
+        <p className="text-xs text-white/35">Source-grounded study support.</p>
+      </section>
+      <section className="flex items-center justify-center px-6 py-12 sm:px-10">
+        <form onSubmit={handleSubmit} className="w-full max-w-sm">
+          <Link href="/" className="text-sm font-semibold lg:hidden">IndicAcademic<span className="text-blue-500">.ai</span></Link>
+          <p className="mt-12 text-xs font-medium uppercase tracking-[0.18em] text-blue-500 lg:mt-0">Welcome back</p>
+          <h2 className="mt-3 text-3xl font-semibold tracking-tight">Sign in to study.</h2>
+          <p className="mt-2 text-sm leading-6 text-white/55">Continue where you left off.</p>
+          {error && <p className="mt-6 border-l-2 border-blue-500 pl-3 text-sm text-white/75">{error}</p>}
+          <label className="mt-8 block text-sm text-white/75">Email</label>
+          <Input type="email" required value={email} onChange={(e) => setEmail(e.target.value)} className="mt-2" autoComplete="email" />
+          <label className="mt-5 block text-sm text-white/75">Password</label>
+          <Input type="password" required value={password} onChange={(e) => setPassword(e.target.value)} className="mt-2" autoComplete="current-password" />
+          <Button type="submit" disabled={loading} className="mt-7 w-full">{loading ? "Signing in..." : "Sign in"}</Button>
+          <p className="mt-6 text-center text-sm text-white/55">No account? <Link href="/sign-up" className="text-blue-500 hover:text-blue-400">Create one</Link></p>
+        </form>
+      </section>
     </main>
   );
 }
